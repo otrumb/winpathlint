@@ -8,16 +8,22 @@ Requires Git on PATH to run. Source builds require Go 1.24+.
 
 ## 30-second quickstart (v0.2.0)
 
-The current release is **v0.2.0**. From a PowerShell checkout, install and scan the repository:
+From the root of the Git checkout you want to audit, run this in PowerShell.
+The install command uses the published **v0.2.0** release. If you do not have Go,
+use the [Windows binary](#download-a-windows-binary) instead.
 
 ```powershell
 $env:CGO_ENABLED = '0'
 go install github.com/otrumb/winpathlint@v0.2.0
+if ($LASTEXITCODE -ne 0) { throw 'winpathlint install failed' }
+$goBin = go env GOBIN
+if (-not $goBin) { $goBin = Join-Path ((go env GOPATH) -split ';')[0] 'bin' }
+$env:Path = "$goBin;$env:Path"
 winpathlint --repo (Get-Location).Path --format json
 $LASTEXITCODE
 ```
 
-Interpret the result: `0` means clean, `1` means findings need remediation, and
+Clean output is `[]`. Exit `0` means clean, `1` means findings need remediation, and
 `2` means the command or repository could not be processed.
 
 ## CI before/after

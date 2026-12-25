@@ -24,6 +24,7 @@ jobs:
     env:
       CGO_ENABLED: '0'
       GIT_MASTER: '1'
+      GOTOOLCHAIN: local
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     defaults:
       run:
@@ -38,7 +39,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version: '1.27.5'
           cache: false
       - name: Quality gates
         run: |
