@@ -52,6 +52,10 @@ and download `SHA256SUMS` plus one ZIP into the same directory:
 - `winpathlint_v0.2.0_windows_amd64.zip` for x64 Windows.
 - `winpathlint_v0.2.0_windows_arm64.zip` for ARM64 Windows.
 
+The prebuilt binary needs Git on PATH, but does not need Go. Run the commands
+below in PowerShell from the download directory. Replace `C:\src\my-project`
+with the path to the existing local Git checkout you want to audit.
+
 Verify before extracting; change `$archive` for ARM64:
 
 ```powershell
