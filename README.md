@@ -40,6 +40,9 @@ After remediation: no findings (`[]`), exit 0; Go test, vet, and build still pas
 The example describes the CLI result and existing `.github/workflows/ci.yml`
 steps. It does not claim that CI changes files or performs remediation.
 
+To audit your own repository on Linux, copy the
+[Ubuntu GitHub Actions example](docs/ubuntu-ci.md).
+
 ## Install v0.2.0 (PowerShell)
 
 Install the current Windows binary or use Go below.
