@@ -1,0 +1,92 @@
+name: Winpathlint Ubuntu pilot
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/winpathlint-ubuntu-pilot.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  winpathlint:
+    if: github.repository == 'otrumb/winpathlint' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    env:
+      CGO_ENABLED: '0'
+      GOTOOLCHAIN: local
+      GIT_MASTER: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Install winpathlint v0.2.0
+        run: GOBIN="$RUNNER_TEMP/winpathlint-bin" go install github.com/otrumb/winpathlint@v0.2.0
+      - name: Confirm clean PR checkout
+        run: |
+          status=$(git status --porcelain=v1 --untracked-files=all)
+          if [[ -n "$status" ]]; then
+            printf 'Expected a clean PR checkout:\n%s\n' "$status" >&2
+            exit 1
+          fi
+      - name: Audit full Git index
+        run: '"$RUNNER_TEMP/winpathlint-bin/winpathlint" --repo . --format json'
+      - name: Assert exit codes, streams, and index preservation
+        run: |
+          tmp=$(mktemp -d "$RUNNER_TEMP/winpathlint-pilot.XXXXXX")
+          trap 'rm -rf -- "$tmp"' EXIT
+          export GIT_CEILING_DIRECTORIES="$tmp"
+          repo="$tmp/index-fixture"
+          git init -q "$repo"
+          mkdir "$tmp/non-worktree"
+          blob=$(printf 'plain text\n' | git -C "$repo" hash-object -w --stdin)
+          git -C "$repo" update-index --add --cacheinfo "100644,$blob,Foo.txt"
+
+          check_case() {
+            local label=$1 fixture=$2 expected=$3 actual
+            local index="$fixture/.git/index"
+            if [[ "$fixture" == "$repo" ]]; then
+              cp "$index" "$tmp/index.before"
+            else
+              test ! -e "$fixture/.git"
+            fi
+            if "$RUNNER_TEMP/winpathlint-bin/winpathlint" --repo "$fixture" --format json >"$tmp/stdout" 2>"$tmp/stderr"; then
+              actual=0
+            else
+              actual=$?
+            fi
+            if [[ "$actual" != "$expected" ]]; then
+              printf '%s: expected exit %s, got %s\n' "$label" "$expected" "$actual" >&2
+              cat "$tmp/stdout" "$tmp/stderr" >&2
+              exit 1
+            fi
+            diff -u "$tmp/expected.stdout" "$tmp/stdout"
+            diff -u "$tmp/expected.stderr" "$tmp/stderr"
+            if [[ "$fixture" == "$repo" ]]; then
+              cmp "$tmp/index.before" "$index"
+            else
+              test ! -e "$fixture/.git"
+            fi
+            printf '%s: observed exit %s; stdout and stderr matched; Git metadata unchanged\n' "$label" "$actual"
+          }
+
+          printf '[]\n' >"$tmp/expected.stdout"
+          : >"$tmp/expected.stderr"
+          check_case clean "$repo" 0
+
+          # Stage the second spelling without creating colliding worktree files.
+          git -C "$repo" -c core.ignorecase=false update-index --add --cacheinfo "100644,$blob,foo.txt"
+          printf '%s\n' '[{"path":"foo.txt","rule":"case_collision","component":"foo.txt","related":"Foo.txt"}]' >"$tmp/expected.stdout"
+          check_case collision "$repo" 1
+
+          : >"$tmp/expected.stdout"
+          printf '%s\n' 'winpathlint: check worktree: exit status 128' >"$tmp/expected.stderr"
+          check_case non-worktree "$tmp/non-worktree" 2
